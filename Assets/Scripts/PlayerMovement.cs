@@ -10,6 +10,18 @@ public class PlayerMovement : MonoBehaviour
     public float rollSpeed = 14f;
     public float rollDuration = 0.35f;
     public float mouseSensitivity = 2f;
+    [Tooltip("Browsers report mouse movement bigger than the editor does, so WebGL builds scale it by this.")]
+    public float webglSensitivityScale = 0.5f;
+    [Tooltip("Ignore a single frame of mouse movement bigger than this (browsers sometimes send huge jumps).")]
+    public float mouseSpikeLimit = 40f;
+
+    /// <summary>Player's sensitivity setting from the pause menu (1 = default). Saved between sessions.</summary>
+    public static float SensitivitySetting
+    {
+        get { if (sensitivitySetting < 0f) sensitivitySetting = PlayerPrefs.GetFloat("MouseSensitivity", 1f); return sensitivitySetting; }
+        set { sensitivitySetting = Mathf.Clamp(value, 0.1f, 3f); PlayerPrefs.SetFloat("MouseSensitivity", sensitivitySetting); }
+    }
+    private static float sensitivitySetting = -1f;
 
     [Tooltip("Dodge roll key. Not Ctrl: in a browser Ctrl+W closes the tab.")]
     public KeyCode rollKey = KeyCode.LeftShift;
@@ -72,7 +84,8 @@ public class PlayerMovement : MonoBehaviour
         SnapToFloor();
         stamina = GetComponent<PlayerStamina>();   // optional: without it, rolling is free
         rb.freezeRotation = true;  // stop the capsule from tipping over
-        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.lockState = CursorLockMode.Locked;   // in a browser this waits for the first click
+        Cursor.visible = false;
     }
 
     void Update()
@@ -92,8 +105,15 @@ public class PlayerMovement : MonoBehaviour
         else
         {
             // Look (only while the mouse is captured)
-            transform.Rotate(Vector3.up * Input.GetAxis("Mouse X") * mouseSensitivity);
-            pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * mouseSensitivity, -85f, 85f);
+            float mx = Input.GetAxisRaw("Mouse X");
+            float my = Input.GetAxisRaw("Mouse Y");
+            if (Mathf.Abs(mx) > mouseSpikeLimit || Mathf.Abs(my) > mouseSpikeLimit) { mx = 0f; my = 0f; }   // browser glitch
+
+            float sens = mouseSensitivity * SensitivitySetting;
+            if (Application.platform == RuntimePlatform.WebGLPlayer) sens *= webglSensitivityScale;
+
+            transform.Rotate(Vector3.up * mx * sens);
+            pitch = Mathf.Clamp(pitch - my * sens, -85f, 85f);
             cameraTransform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
         }
 
